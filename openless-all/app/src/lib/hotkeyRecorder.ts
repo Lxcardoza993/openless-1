@@ -176,6 +176,31 @@ export function formatShortcutSaveError(reason: unknown, fallback: string): stri
     reason instanceof Error ? reason.message : typeof reason === 'string' ? reason : '';
   return message.trim() || fallback;
 }
+/** True for modifier keys. Also accepts physical `code` fallbacks (AltRight, ControlLeft, …):
+ * under a Windows IME (e.g. Microsoft Pinyin) WebView2 reports `key: 'Unidentified'` for
+ * side-specific modifiers, so the semantic key alone cannot be trusted (#right-alt-ime).
+ */
+export function isModifierEvent(code: string, key: string): boolean {
+  if (key === 'Control' || key === 'Alt' || key === 'Shift' || key === 'Meta') return true;
+  return modifierPrimaryFromCode(code, key) !== '';
+}
+
+/** Map a physical modifier code to its side-specific primary name ('RightOption', …).
+ *  Returns '' when the code is not a known modifier location.
+ */
+export function modifierPrimaryFromCode(code: string, key: string): string {
+  if (code === 'ShiftLeft') return 'LeftShift';
+  if (code === 'ShiftRight') return 'RightShift';
+  if (code === 'ControlRight') return 'RightControl';
+  if (code === 'ControlLeft') return 'LeftControl';
+  if (code === 'AltRight') return 'RightOption';
+  if (code === 'AltLeft') return 'LeftOption';
+  if (code === 'MetaRight') return 'RightCommand';
+  if (code === 'MetaLeft') return 'LeftCommand';
+  if (key === 'Shift') return 'Shift';
+  return '';
+}
+
 export function shortcutFromMouseEvent(
   event: Pick<MouseEvent, 'button' | 'ctrlKey' | 'altKey' | 'shiftKey' | 'metaKey'>,
 ): ShortcutBinding | null {

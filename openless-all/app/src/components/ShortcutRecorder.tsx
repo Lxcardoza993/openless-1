@@ -10,6 +10,8 @@ import {
   modifiersFromPressedCodes,
 } from '../lib/hotkey';
 import {
+  isModifierEvent,
+  modifierPrimaryFromCode,
   primaryFromKeyboardEvent,
   formatShortcutSaveError,
   shortcutFromMouseEvent,
@@ -173,7 +175,7 @@ export function ShortcutRecorder({
       resetRecordingState();
       return;
     }
-    if (isModifierKey(e.key)) {
+    if (isModifierEvent(e.code, e.key)) {
       pressedCodes.current.add(e.code);
       if (comboOnly) {
         return;
@@ -215,7 +217,7 @@ export function ShortcutRecorder({
   };
 
   const onKeyUp = (e: globalThis.KeyboardEvent) => {
-    if (!recording || disabled || !isModifierKey(e.key)) return;
+    if (!recording || disabled || !isModifierEvent(e.code, e.key)) return;
     e.preventDefault();
     e.stopPropagation();
     pressedCodes.current.delete(e.code);
@@ -388,19 +390,7 @@ export function ShortcutRecorder({
   );
 }
 
-function isModifierKey(key: string): boolean {
-  return key === 'Control' || key === 'Alt' || key === 'Shift' || key === 'Meta';
-}
+// isModifierKey / modifierPrimaryFromCode moved to lib/hotkeyRecorder.ts as
+// isModifierEvent / modifierPrimaryFromCode so the IME 'Unidentified' fallback is unit-testable.
 
-function modifierPrimaryFromCode(code: string, key: string): string {
-  if (code === 'ShiftLeft') return 'LeftShift';
-  if (code === 'ShiftRight') return 'RightShift';
-  if (code === 'ControlRight') return 'RightControl';
-  if (code === 'ControlLeft') return 'LeftControl';
-  if (code === 'AltRight') return 'RightOption';
-  if (code === 'AltLeft') return 'LeftOption';
-  if (code === 'MetaRight') return 'RightCommand';
-  if (code === 'MetaLeft') return 'LeftCommand';
-  if (key === 'Shift') return 'Shift';
-  return '';
-}
+

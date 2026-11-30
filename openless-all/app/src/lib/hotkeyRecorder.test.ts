@@ -1,6 +1,8 @@
 import {
   createHotkeyRecorderState,
   formatShortcutSaveError,
+  isModifierEvent,
+  modifierPrimaryFromCode,
   shortcutFromMouseEvent,
   functionKeyPrimaryFromEvent,
   orderHotkeyCodes,
@@ -209,3 +211,42 @@ assertEqual(
 );
 assertEqual(primaryFromKeyboardEvent({ code: 'KeyA', key: 'a' }), 'A', 'letter from code');
 assertEqual(primaryFromKeyboardEvent({ code: 'Digit1', key: '!' }), '1', 'digit from code');
+
+// Right-Alt under a Windows IME: WebView2 reports key 'Unidentified' while code stays
+// 'AltRight'. The recorder must still treat it as a modifier and map it to RightOption,
+// instead of forwarding 'Unidentified' to the backend (不支持的primaryKey: Unidentified).
+for (const [code, expectedPrimary] of [
+  ['AltRight', 'RightOption'],
+  ['AltLeft', 'LeftOption'],
+  ['ControlRight', 'RightControl'],
+  ['ControlLeft', 'LeftControl'],
+  ['ShiftRight', 'RightShift'],
+  ['ShiftLeft', 'LeftShift'],
+  ['MetaRight', 'RightCommand'],
+  ['MetaLeft', 'LeftCommand'],
+] as const) {
+  assertEqual(
+    isModifierEvent(code, 'Unidentified'),
+    true,
+    `IME Unidentified modifier recognized: ${code}`,
+  );
+  assertEqual(
+    modifierPrimaryFromCode(code, 'Unidentified'),
+    expectedPrimary,
+    `IME Unidentified modifier mapped: ${code}`,
+  );
+}
+assertEqual(
+  isModifierEvent('KeyA', 'Unidentified'),
+  false,
+  'IME Unidentified non-modifier key stays a primary candidate',
+);
+for (const key of ['Control', 'Alt', 'Shift', 'Meta']) {
+  assertEqual(isModifierEvent('', key), true, `semantic modifier key: ${key}`);
+  assertEqual(isModifierEvent('KeyA', key), true, `semantic modifier wins over non-modifier code: ${key}`);
+}
+assertEqual(
+  modifierPrimaryFromCode('', 'Shift'),
+  'Shift',
+  'bare Shift falls back to semantic name',
+);
