@@ -356,7 +356,8 @@ pub use shortcut_types::{
     reject_qa_open_app_hotkey_overlap, reject_qa_switch_style_hotkey_overlap,
     reject_qa_translation_hotkey_overlap, reject_selection_polish_hotkey_collisions,
     reject_side_specific_non_dictation, reject_style_pack_hotkey_conflicts,
-    sync_dictation_hotkey_legacy_fields, validate_shortcut_binding, ShortcutBindingError,
+    sync_dictation_hotkey_legacy_fields, validate_shortcut_binding,
+    window_key_matches_trigger, ShortcutBindingError,
     MOUSE_NON_DICTATION_MSG, SIDE_SPECIFIC_NON_DICTATION_MSG,
 };
 pub use silence_auto_stop::{SilenceAutoStop, SilenceDecision};

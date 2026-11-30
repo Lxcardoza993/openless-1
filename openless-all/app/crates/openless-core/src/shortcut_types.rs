@@ -204,8 +204,59 @@ pub fn bindings_overlap(left: &ShortcutBinding, right: &ShortcutBinding) -> bool
     }
 }
 
-pub fn binding_from_legacy_trigger(trigger: HotkeyTrigger) -> ShortcutBinding {
-    let primary = match trigger {
+/// Matches a forwarded window keyboard event against a legacy modifier trigger for the
+/// Windows window-hotkey fallback path (used when the low-level hook is unavailable).
+///
+/// Under an active Windows IME (e.g. Microsoft Pinyin), WebView2 reports `key:
+/// "Unidentified"` or `"Process"` for physical side modifiers while `code` stays correct.
+/// In that case the match must rely on the physical `code` alone; the semantic key is
+/// still required otherwise, so a plain letter press on the same physical key location
+/// can never satisfy a modifier trigger.
+pub fn window_key_matches_trigger(trigger: HotkeyTrigger, key: &str, code: &str) -> bool {
+    fn semantic(trigger: HotkeyTrigger, key: &str, code: &str) -> bool {
+        match trigger {
+            HotkeyTrigger::RightControl => key == "Control" && code == "ControlRight",
+            HotkeyTrigger::LeftControl => key == "Control" && code == "ControlLeft",
+            HotkeyTrigger::RightOption | HotkeyTrigger::RightAlt => {
+                (key == "Alt" || key == "AltGraph") && code == "AltRight"
+            }
+            HotkeyTrigger::LeftOption => (key == "Alt" || key == "AltGraph") && code == "AltLeft",
+            HotkeyTrigger::RightCommand => key == "Meta" && code == "MetaRight",
+            HotkeyTrigger::LeftCommand => key == "Meta" && code == "MetaLeft",
+            HotkeyTrigger::LeftShift => key == "Shift" && code == "ShiftLeft",
+            HotkeyTrigger::RightShift => key == "Shift" && code == "ShiftRight",
+            HotkeyTrigger::Fn => key == "Control" && code == "ControlRight",
+            // MediaPlayPause goes through WH_KEYBOARD_LL, not the window hotkey fallback.
+            HotkeyTrigger::MediaPlayPause => false,
+            // Custom goes through the global-hotkey crate, not the window hotkey fallback.
+            HotkeyTrigger::Custom => false,
+        }
+    }
+
+    if semantic(trigger, key, code) {
+        return true;
+    }
+    // IME identity loss: key carries no usable semantics; the physical code decides.
+    // Note: '' is intentionally NOT accepted — the DOM never produces an empty
+    // KeyboardEvent.key, so an empty key can only come from a manual IPC call.
+    if matches!(key, "Unidentified" | "Process") {
+        return matches!(
+            (trigger, code),
+            (HotkeyTrigger::RightControl, "ControlRight")
+                | (HotkeyTrigger::LeftControl, "ControlLeft")
+                | (HotkeyTrigger::RightOption | HotkeyTrigger::RightAlt, "AltRight")
+                | (HotkeyTrigger::LeftOption, "AltLeft")
+                | (HotkeyTrigger::RightCommand, "MetaRight")
+                | (HotkeyTrigger::LeftCommand, "MetaLeft")
+                | (HotkeyTrigger::LeftShift, "ShiftLeft")
+                | (HotkeyTrigger::RightShift, "ShiftRight")
+                | (HotkeyTrigger::Fn, "ControlRight")
+        );
+    }
+    false
+}
+
+pub fn binding_from_legacy_trigger(trigger: HotkeyTrigger) -> ShortcutBinding {    let primary = match trigger {
         HotkeyTrigger::RightOption | HotkeyTrigger::RightAlt => "RightOption",
         HotkeyTrigger::LeftOption => "LeftOption",
         HotkeyTrigger::RightControl => "RightControl",
@@ -909,6 +960,77 @@ mod tests {
             primary: primary.to_string(),
             modifiers: modifiers.iter().map(|value| (*value).to_string()).collect(),
         }
+    }
+
+    #[test]
+    fn window_fallback_matches_ime_unidentified_modifier_keys() {
+        // WebView2 under an active Chinese IME reports key 'Unidentified' / 'Process'
+        // for physical side modifiers while e.code stays correct. The fallback match
+        // must not silently drop the dictation trigger in that mode.
+        assert!(window_key_matches_trigger(
+            HotkeyTrigger::RightOption,
+            "Unidentified",
+            "AltRight"
+        ));
+        assert!(window_key_matches_trigger(
+            HotkeyTrigger::RightOption,
+            "Process",
+            "AltRight"
+        ));
+        assert!(window_key_matches_trigger(
+            HotkeyTrigger::RightControl,
+            "Unidentified",
+            "ControlRight"
+        ));
+        assert!(window_key_matches_trigger(
+            HotkeyTrigger::LeftShift,
+            "Unidentified",
+            "ShiftLeft"
+        ));
+        assert!(window_key_matches_trigger(
+            HotkeyTrigger::Fn,
+            "Unidentified",
+            "ControlRight"
+        ));
+        // Side mismatch must stay rejected even under IME identity loss.
+        assert!(!window_key_matches_trigger(
+            HotkeyTrigger::RightOption,
+            "Unidentified",
+            "AltLeft"
+        ));
+        assert!(!window_key_matches_trigger(
+            HotkeyTrigger::RightOption,
+            "Alt",
+            "AltLeft"
+        ));
+        // Semantic path unchanged.
+        assert!(window_key_matches_trigger(
+            HotkeyTrigger::RightOption,
+            "Alt",
+            "AltRight"
+        ));
+        assert!(window_key_matches_trigger(
+            HotkeyTrigger::RightOption,
+            "AltGraph",
+            "AltRight"
+        ));
+        assert!(!window_key_matches_trigger(
+            HotkeyTrigger::RightOption,
+            "x",
+            "AltRight"
+        ));
+        // Unidentified alone is not a match for media/custom (they never go through
+        // this path anyway).
+        assert!(!window_key_matches_trigger(
+            HotkeyTrigger::MediaPlayPause,
+            "Unidentified",
+            "AltRight"
+        ));
+        assert!(!window_key_matches_trigger(
+            HotkeyTrigger::Custom,
+            "Unidentified",
+            "AltRight"
+        ));
     }
 
     #[test]

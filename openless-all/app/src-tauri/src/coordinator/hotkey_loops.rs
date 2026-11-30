@@ -2461,27 +2461,10 @@ pub(super) fn window_key_matches_trigger(
     key: &str,
     code: &str,
 ) -> bool {
-    use crate::types::HotkeyTrigger;
-
-    match trigger {
-        HotkeyTrigger::RightControl => key == "Control" && code == "ControlRight",
-        HotkeyTrigger::LeftControl => key == "Control" && code == "ControlLeft",
-        HotkeyTrigger::RightOption | HotkeyTrigger::RightAlt => {
-            (key == "Alt" || key == "AltGraph") && code == "AltRight"
-        }
-        HotkeyTrigger::LeftOption => (key == "Alt" || key == "AltGraph") && code == "AltLeft",
-        HotkeyTrigger::RightCommand => key == "Meta" && code == "MetaRight",
-        HotkeyTrigger::LeftCommand => key == "Meta" && code == "MetaLeft",
-        HotkeyTrigger::LeftShift => key == "Shift" && code == "ShiftLeft",
-        HotkeyTrigger::RightShift => key == "Shift" && code == "ShiftRight",
-        HotkeyTrigger::Fn => key == "Control" && code == "ControlRight",
-        // MediaPlayPause goes through WH_KEYBOARD_LL, not the window hotkey
-        // fallback
-        HotkeyTrigger::MediaPlayPause => false,
-        // Custom goes through the global-hotkey crate, not the window hotkey
-        // fallback
-        HotkeyTrigger::Custom => false,
-    }
+    // Shared grammar lives in openless-core (unit-tested there); this wrapper keeps the
+    // coordinator's call sites stable. IME 'Unidentified'/'Process' keys fall back to the
+    // physical code inside the core matcher.
+    openless_core::window_key_matches_trigger(trigger, key, code)
 }
 
 #[cfg(test)]
@@ -3299,6 +3282,11 @@ pub(crate) mod windows_less_computer_tests {
 #[cfg(any())]
 mod tests {
     use super::*;
+
+    // IME window-key matcher tests live in openless-core
+    // (shortcut_types::tests::window_fallback_matches_ime_unidentified_modifier_keys);
+    // this module is compiled out by the historical `cfg(any())` guard above, so
+    // tests placed here would never run. Do not add tests to this module.
 
     fn style_hotkey(pack_id: &str, primary: &str) -> crate::types::StylePackHotkey {
         crate::types::StylePackHotkey {
